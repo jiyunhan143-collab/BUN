@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    // LostItem Validation Blueprint (matching firebase-blueprint.json)
+    function isValidLostItem(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'itemName',
+          'category',
+          'foundLocation',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'itemName',
+          'category',
+          'foundLocation',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.foundLocation is string && data.foundLocation.size() >= 1 && data.foundLocation.size() <= 120
+        && data.status is string && (data.status == '보관중' || data.status == '반환 완료')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isMarkReturnedAction() {
+      return existing().ownerId == request.auth.uid
+        && existing().status == '보관중'
+        && incoming().status == '반환 완료'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    match /lostItems/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(itemId)
+        && isValidLostItem(incoming())
+        && incoming().status == '보관중'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(itemId)
+        && isValidLostItem(incoming())
+        && isMarkReturnedAction();
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidId(itemId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

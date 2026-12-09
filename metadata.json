@@ -1,0 +1,6 @@
+{
+  "name": "분실물 보관·반환 관리대장",
+  "description": "습득일·기준일 기반 보관 기한 계산 및 Firebase Firestore 기반 분실물 등록·반환 상태 관리 웹 애플리케이션",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
